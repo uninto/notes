@@ -58,6 +58,7 @@
 
 			.card.dragging {
 				transition: none;
+				will-change: translate;
 				box-shadow: 0 22px 45px rgba(0, 0, 0, 0.35);
 			}
 
@@ -82,7 +83,7 @@
 				touch-action: pan-y;
 			}
 
-			.card-header.dragging {
+			.card.dragging .card-header {
 				cursor: grabbing;
 			}
 
@@ -276,21 +277,15 @@
 
 			document.body.classList.toggle('is-mobile', isMobile)
 
-			function randomFrom(array) {
-				return array[Math.floor(Math.random() * array.length)]
+			const randomFrom = array => array[Math.floor(Math.random() * array.length)]
+
+			const clamp = (value, min, max) => Math.min(Math.max(value, min), max)
+
+			const applyTransform = (card, state) => {
+				card.style.transform = `scale(${state.scale}) rotate(${state.angle}deg)`
 			}
 
-			function clamp(value, min, max) {
-				return Math.min(Math.max(value, min), max)
-			}
-
-			function applyTransform(card, state) {
-				const scale = state.scale ?? 1
-				const angle = state.angle ?? 0
-				card.style.transform = `scale(${scale}) rotate(${angle}deg)`
-			}
-
-			function bringToFront(card) {
+			const bringToFront = card => {
 				if (card === activeMaximizedCard) {
 					card.style.zIndex = MAXIMIZED_LAYER
 					return
@@ -304,15 +299,17 @@
 				card.style.zIndex = zIndexCursor
 			}
 
-			function updateBodyMaximizedState() {
+			const updateBodyMaximizedState = () => {
 				document.body.classList.toggle(
 					'has-maximized-card',
 					Boolean(activeMaximizedCard)
 				)
 			}
 
-			function scheduleNextSpawn() {
+			const scheduleNextSpawn = () => {
 				clearTimeout(spawnTimer)
+				if (document.hidden) return
+
 				spawnTimer = setTimeout(() => {
 					if (!document.hidden) {
 						createCard()
@@ -321,7 +318,7 @@
 				}, spawnInterval)
 			}
 
-			function syncMobileMode() {
+			const syncMobileMode = () => {
 				const nextIsMobile =
 					pointerMediaQuery.matches || window.innerWidth <= 768
 				if (nextIsMobile === isMobile) return
@@ -333,7 +330,7 @@
 				scheduleNextSpawn()
 			}
 
-			function handleBoardClick(event) {
+			const handleBoardClick = event => {
 				const control = event.target.closest('.control')
 				if (!control) return
 
@@ -351,7 +348,7 @@
 				}
 			}
 
-			function handleBoardPointerDown(event) {
+			const handleBoardPointerDown = event => {
 				const card = event.target.closest('.card')
 				if (!card || !board.contains(card)) return
 
@@ -373,7 +370,7 @@
 				bringToFront(card)
 			}
 
-			function handleBoardDoubleClick(event) {
+			const handleBoardDoubleClick = event => {
 				const header = event.target.closest('.card-header')
 				if (!header || event.target.closest('.control')) return
 
@@ -387,7 +384,7 @@
 			board.addEventListener('pointerdown', handleBoardPointerDown)
 			board.addEventListener('dblclick', handleBoardDoubleClick)
 
-			function closeCard(card) {
+			const closeCard = card => {
 				const state = cardStates.get(card)
 				if (!state || state.closing) return
 				if (card === activeMaximizedCard) {
@@ -409,7 +406,7 @@
 				card.addEventListener('transitionend', handleTransitionEnd)
 			}
 
-			function minimizeCard(card) {
+			const minimizeCard = card => {
 				const state = cardStates.get(card)
 				if (!state || state.closing) return
 
@@ -454,7 +451,7 @@
 				runMinimize()
 			}
 
-			function toggleMaximize(card) {
+			const toggleMaximize = card => {
 				const state = cardStates.get(card)
 				if (!state || state.closing) return
 
@@ -465,7 +462,7 @@
 				}
 			}
 
-			function maximizeCard(card, state) {
+			const maximizeCard = (card, state) => {
 				if (activeMaximizedCard && activeMaximizedCard !== card) {
 					const activeState = cardStates.get(activeMaximizedCard)
 					if (activeState) {
@@ -476,8 +473,8 @@
 				state.beforeMaximize = {
 					left: state.left,
 					top: state.top,
-					scale: state.scale ?? 1,
-					angle: state.angle ?? 0,
+					scale: state.scale,
+					angle: state.angle,
 					width: card.offsetWidth,
 					height: card.offsetHeight,
 					inlinePosition: card.style.position
@@ -502,7 +499,7 @@
 				updateBodyMaximizedState()
 			}
 
-			function restoreFromMaximize(card, state) {
+			const restoreFromMaximize = (card, state) => {
 				const previous = state.beforeMaximize
 				if (!previous) return
 
@@ -516,8 +513,8 @@
 
 				state.left = previous.left
 				state.top = previous.top
-				state.scale = previous.scale ?? 1
-				state.angle = previous.angle ?? state.angle ?? 0
+				state.scale = previous.scale
+				state.angle = previous.angle
 				applyTransform(card, state)
 				state.maximized = false
 				if (activeMaximizedCard === card) {
@@ -530,20 +527,13 @@
 						card.style.width = ''
 						card.style.height = ''
 						card.style.borderRadius = ''
-						if (previous.inlinePosition) {
-							card.style.position = previous.inlinePosition
-						} else {
-							card.style.position = ''
-						}
+						card.style.position = previous.inlinePosition || ''
 						state.beforeMaximize = null
 					}
 				}, 360)
 			}
 
-			function startDrag(event, card) {
-				const control = event.target.closest('.control')
-				if (control) return
-
+			const startDrag = (event, card) => {
 				const state = cardStates.get(card)
 				if (!state || state.closing || state.maximized) return
 
@@ -551,13 +541,11 @@
 				event.preventDefault()
 				bringToFront(card)
 
-				const header = card.querySelector('.card-header')
 				card.classList.add('dragging')
-				header.classList.add('dragging')
 
 				state.dragging = true
-				state.dragOffsetX = event.clientX - state.left
-				state.dragOffsetY = event.clientY - state.top
+				const startLeft = state.left
+				const startTop = state.top
 
 				let dragFrame = null
 				let pendingLeft = state.left
@@ -565,19 +553,20 @@
 
 				const commitDrag = () => {
 					dragFrame = null
-					const maxLeft = Math.max(window.innerWidth - card.offsetWidth, 0)
-					const maxTop = Math.max(window.innerHeight - card.offsetHeight, 0)
-					state.left = clamp(pendingLeft, -card.offsetWidth * 0.4, maxLeft)
-					state.top = clamp(pendingTop, -card.offsetHeight * 0.4, maxTop)
-					card.style.left = `${state.left}px`
-					card.style.top = `${state.top}px`
+					const width = card.offsetWidth
+					const height = card.offsetHeight
+					const maxLeft = Math.max(window.innerWidth - width, 0)
+					const maxTop = Math.max(window.innerHeight - height, 0)
+					state.left = clamp(pendingLeft, -width * 0.4, maxLeft)
+					state.top = clamp(pendingTop, -height * 0.4, maxTop)
+					card.style.translate = `${state.left - startLeft}px ${state.top - startTop}px`
 				}
 
 				const handlePointerMove = moveEvent => {
 					if (!state.dragging) return
 
-					pendingLeft = moveEvent.clientX - state.dragOffsetX
-					pendingTop = moveEvent.clientY - state.dragOffsetY
+					pendingLeft = moveEvent.clientX - (event.clientX - startLeft)
+					pendingTop = moveEvent.clientY - (event.clientY - startTop)
 					if (dragFrame === null) {
 						dragFrame = requestAnimationFrame(commitDrag)
 					}
@@ -585,23 +574,43 @@
 
 				const handlePointerUp = () => {
 					state.dragging = false
-					card.classList.remove('dragging')
-					header.classList.remove('dragging')
 					if (dragFrame !== null) {
 						cancelAnimationFrame(dragFrame)
 						commitDrag()
 					}
+					card.style.left = `${state.left}px`
+					card.style.top = `${state.top}px`
+					card.style.translate = ''
+					card.getBoundingClientRect()
+					card.classList.remove('dragging')
 					document.removeEventListener('pointermove', handlePointerMove)
 					document.removeEventListener('pointerup', handlePointerUp)
+					document.removeEventListener('pointercancel', handlePointerUp)
+					window.removeEventListener('blur', handlePointerUp)
 				}
 
 				document.addEventListener('pointermove', handlePointerMove)
 				document.addEventListener('pointerup', handlePointerUp)
+				document.addEventListener('pointercancel', handlePointerUp)
+				window.addEventListener('blur', handlePointerUp)
 			}
 
-			function createCard() {
-				const card = document.createElement('div')
-				card.className = 'card'
+			const cardTemplate = document.createElement('div')
+			cardTemplate.className = 'card'
+			cardTemplate.innerHTML = `
+				<div class="card-header">
+					<div class="window-controls">
+						<button class="control close" type="button" aria-label="关闭"></button>
+						<button class="control minimize" type="button" aria-label="最小化"></button>
+						<button class="control maximize" type="button" aria-label="最大化"></button>
+					</div>
+					<div class="card-title">温馨提示</div>
+				</div>
+				<div class="card-body"></div>
+			`
+
+			const createCard = () => {
+				const card = cardTemplate.cloneNode(true)
 
 				const color = randomFrom(colors)
 				const angleRange = isMobile ? 6 : 10
@@ -629,17 +638,7 @@
 				}
 				card.style.zIndex = ++zIndexCursor
 
-				card.innerHTML = `
-					<div class="card-header">
-						<div class="window-controls">
-							<button class="control close" type="button" aria-label="关闭"></button>
-							<button class="control minimize" type="button" aria-label="最小化"></button>
-							<button class="control maximize" type="button" aria-label="最大化"></button>
-						</div>
-						<div class="card-title">温馨提示</div>
-					</div>
-					<div class="card-body">${randomFrom(messages)}</div>
-				`
+				card.querySelector('.card-body').textContent = randomFrom(messages)
 
 				const state = {
 					angle,
@@ -670,17 +669,13 @@
 				}
 			}
 
-			for (let i = 0; i < initialCardCount; i++) {
-				setTimeout(createCard, i * (isMobile ? 60 : 40))
+			for (let index = 0; index < initialCardCount; index++) {
+				setTimeout(createCard, index * (isMobile ? 60 : 40))
 			}
 
 			scheduleNextSpawn()
 
-			document.addEventListener('visibilitychange', () => {
-				if (!document.hidden) {
-					scheduleNextSpawn()
-				}
-			})
+			document.addEventListener('visibilitychange', scheduleNextSpawn)
 
 			if (typeof pointerMediaQuery.addEventListener === 'function') {
 				pointerMediaQuery.addEventListener('change', syncMobileMode)
