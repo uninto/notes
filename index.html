@@ -3,6 +3,7 @@
 	<head>
 		<meta charset="UTF-8" />
 		<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+		<meta name="color-scheme" content="light dark" />
 		<title>便签墙</title>
 		<style>
 			* {
@@ -11,14 +12,53 @@
 				padding: 0;
 			}
 
+			:root {
+				color-scheme: light dark;
+				--bg: light-dark(#f4f4f4, #121212);
+				--fg: light-dark(#161616, #f0f0f0);
+				--muted-fg: light-dark(#5c5c5c, #a0a0a0);
+				--grid: light-dark(rgba(0, 0, 0, 0.035), rgba(255, 255, 255, 0.03));
+				/* 光斑取自便签色板，玻璃背后才有东西可透 */
+				--orb-1: light-dark(rgba(255, 212, 245, 0.7), rgba(255, 212, 245, 0.08));
+				--orb-2: light-dark(rgba(199, 240, 255, 0.75), rgba(199, 240, 255, 0.07));
+				--orb-3: light-dark(rgba(255, 216, 168, 0.5), rgba(255, 216, 168, 0.05));
+				--card-border: light-dark(rgba(255, 255, 255, 0.75), rgba(255, 255, 255, 0.1));
+				--card-hi: light-dark(rgba(255, 255, 255, 0.85), rgba(255, 255, 255, 0.06));
+				--card-shadow: 0 0 0 1px light-dark(rgba(0, 0, 0, 0.05), transparent),
+					0 10px 24px light-dark(rgba(0, 0, 0, 0.07), rgba(0, 0, 0, 0.3));
+				--card-lift: 0 0 0 1px light-dark(rgba(0, 0, 0, 0.05), transparent),
+					0 18px 36px light-dark(rgba(0, 0, 0, 0.12), rgba(0, 0, 0, 0.45));
+				--line: light-dark(rgba(0, 0, 0, 0.06), rgba(255, 255, 255, 0.07));
+				--header-bg: light-dark(rgba(255, 255, 255, 0.3), rgba(255, 255, 255, 0.03));
+				--sel: light-dark(rgba(0, 0, 0, 0.14), rgba(255, 255, 255, 0.2));
+				-webkit-font-smoothing: antialiased;
+			}
+
+			::selection {
+				background: var(--sel);
+			}
+
 			body {
 				font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
-				background-image: linear-gradient(0deg, #eee 1px, transparent 0),
-					linear-gradient(90deg, #eee 1px, transparent 0);
-				background-size: 30px 30px;
-				color: #333;
+				background-color: var(--bg);
+				color: var(--fg);
 				min-height: 100dvh;
 				overflow: hidden;
+			}
+
+			/* 固定层：滚动不重绘，iOS 不支持 background-attachment: fixed */
+			body::before {
+				content: '';
+				position: fixed;
+				inset: 0;
+				z-index: -1;
+				pointer-events: none;
+				background-image: linear-gradient(0deg, var(--grid) 1px, transparent 0),
+					linear-gradient(90deg, var(--grid) 1px, transparent 0),
+					radial-gradient(circle 42vmax at 10% 8%, var(--orb-1), transparent 70%),
+					radial-gradient(circle 46vmax at 92% 90%, var(--orb-2), transparent 70%),
+					radial-gradient(circle 30vmax at 70% 20%, var(--orb-3), transparent 70%);
+				background-size: 30px 30px, 30px 30px, auto, auto, auto;
 			}
 
 			body.has-maximized-card {
@@ -29,11 +69,34 @@
 				overflow-y: auto;
 			}
 
+			/* 移动端全屏也锁滚动；iOS 要连 html 一起锁（:has 单独成条，旧浏览器只丢这条） */
+			body.is-mobile.has-maximized-card {
+				overflow: hidden;
+			}
+
+			html:has(> body.is-mobile.has-maximized-card) {
+				overflow: hidden;
+			}
+
 			#board {
 				position: relative;
 				width: 100vw;
 				height: 100dvh;
 				overflow: hidden;
+			}
+
+			/* 墙是最后一张便签关掉后的焦点落点；键盘焦点画成贴视口、压在便签上的内描边 */
+			#board:focus {
+				outline: none;
+			}
+
+			#board:focus-visible::after {
+				content: '';
+				position: fixed;
+				inset: 0;
+				z-index: 2147483647;
+				pointer-events: none;
+				box-shadow: inset 0 0 0 2px var(--fg);
 			}
 
 			body.is-mobile #board {
@@ -44,22 +107,77 @@
 			.card {
 				position: absolute;
 				width: 220px;
-				border-radius: 12px;
-				box-shadow: 0 16px 35px rgba(0, 0, 0, 0.2);
-				background: #fff;
-				border: 1px solid rgba(0, 0, 0, 0.08);
+				border-radius: 16px;
+				--tint: #fff;
+				--card-solid: light-dark(
+					color-mix(in srgb, var(--tint) 92%, #fff),
+					color-mix(in srgb, var(--tint) 16%, #1e1e1e)
+				);
+				--card-glass: light-dark(
+					color-mix(in srgb, var(--tint) 62%, transparent),
+					color-mix(in srgb, var(--tint) 22%, rgba(28, 28, 28, 0.66))
+				);
+				/* 全屏层比页面上的便签更实 */
+				--card-max: light-dark(
+					color-mix(in srgb, var(--tint) 80%, rgba(255, 255, 255, 0.9)),
+					color-mix(in srgb, var(--tint) 12%, rgba(24, 24, 24, 0.92))
+				);
+				background: var(--card-solid); /* 只有最上面几张加 .frosted 做模糊 */
+				border: 1px solid var(--card-border);
+				box-shadow: inset 0 1px 0 var(--card-hi), var(--card-shadow);
 				overflow: hidden;
 				opacity: 0;
 				transform-origin: center;
-				transition: transform 0.35s ease, opacity 0.35s ease, left 0.35s ease,
+				--move: transform 0.35s ease, opacity 0.35s ease, left 0.35s ease,
 					top 0.35s ease, width 0.35s ease, height 0.35s ease,
 					border-radius 0.35s ease;
+				--fade: var(--move), background-color 0.3s ease,
+					-webkit-backdrop-filter 0.3s ease, backdrop-filter 0.3s ease;
+				/* 过渡按目标状态取：去模糊渐变；加模糊、关闭立即生效 */
+				transition: var(--fade);
+			}
+
+			.card.frosted {
+				background: var(--card-glass);
+				-webkit-backdrop-filter: blur(14px) saturate(140%);
+				backdrop-filter: blur(14px) saturate(140%);
+				transition: var(--move);
+			}
+
+			/* 关闭时模糊立即去掉，底色仍渐变，免得玻璃底一帧变实 */
+			.card.closing {
+				pointer-events: none;
+				transition: var(--move), background-color 0.3s ease;
+			}
+
+			/* 进出全屏、已露面的便签重新拿到模糊时渐变（写在 .closing 之后）；新便签没有 .seen，出现即模糊 */
+			.card.maximized,
+			.card.restoring,
+			.card.frosted.seen:not(.dragging) {
+				transition: var(--fade);
+			}
+
+			/* 进出全屏时被挡住的便签增减模糊立即生效，不让十几层模糊同时渐变 */
+			body.has-maximized-card .card:not(.frosted):not(.maximized):not(.restoring):not(.dragging):not(.closing),
+			body.leaving-maximized .card.frosted:not(.restoring):not(.dragging):not(.maximized) {
+				transition: var(--move);
+			}
+
+			/* 关闭全屏便签立刻去掉 28px 模糊，只淡出底色 */
+			.card.maximized.closing {
+				-webkit-backdrop-filter: none;
+				backdrop-filter: none;
+				transition: var(--move);
 			}
 
 			.card.dragging {
 				transition: none;
 				will-change: translate;
-				box-shadow: 0 22px 45px rgba(0, 0, 0, 0.35);
+				/* 移动中的元素不做模糊，改用更实的底 */
+				-webkit-backdrop-filter: none;
+				backdrop-filter: none;
+				background: var(--card-solid);
+				box-shadow: inset 0 1px 0 var(--card-hi), var(--card-lift);
 			}
 
 			.card.maximized {
@@ -69,7 +187,11 @@
 				height: 100vh;
 				height: 100dvh;
 				border-radius: 0;
-				box-shadow: 0 28px 60px rgba(0, 0, 0, 0.4);
+				border-color: transparent;
+				background: var(--card-max);
+				-webkit-backdrop-filter: blur(28px) saturate(140%);
+				backdrop-filter: blur(28px) saturate(140%);
+				box-shadow: none;
 			}
 
 			.card-header {
@@ -77,7 +199,8 @@
 				align-items: center;
 				justify-content: space-between;
 				padding: 10px 12px;
-				background: rgba(255, 255, 255, 0.7);
+				background: var(--header-bg);
+				border-bottom: 1px solid var(--line);
 				cursor: grab;
 				user-select: none;
 				touch-action: none;
@@ -106,6 +229,11 @@
 				display: inline-flex;
 				align-items: center;
 				justify-content: center;
+				transition: transform 0.2s ease;
+			}
+
+			.window-controls .control:active {
+				transform: scale(0.9);
 			}
 
 			.window-controls .control.close {
@@ -134,6 +262,11 @@
 			}
 
 			.card-header:hover .window-controls .control::after {
+				opacity: 0.8;
+			}
+
+			/* 键盘聚焦时也显示图标（:has 单独成条，旧浏览器只丢这条） */
+			.window-controls:has(.control:focus-visible) .control::after {
 				opacity: 0.8;
 			}
 
@@ -168,10 +301,28 @@
 				);
 			}
 
+			/* 键盘焦点画在圆点自身描边上（写在三色规则之后） */
+			.window-controls .control:focus-visible {
+				border-color: var(--fg);
+				box-shadow: inset 0 0 0 1px var(--fg);
+			}
+
+			/* 高对比度模式会丢掉阴影，补系统色外框 */
+			@media (forced-colors: active) {
+				.window-controls .control:focus-visible {
+					outline: 2px solid CanvasText;
+				}
+
+				#board:focus-visible::after {
+					outline: 2px solid CanvasText;
+					outline-offset: -2px;
+				}
+			}
+
 			.card-title {
 				font-size: 13px;
 				font-weight: 600;
-				color: rgba(0, 0, 0, 0.55);
+				color: var(--muted-fg);
 				padding-left: 10px;
 				flex: 1;
 			}
@@ -181,7 +332,7 @@
 				font-size: 16px;
 				line-height: 1.4;
 				font-weight: 600;
-				color: rgba(0, 0, 0, 0.72);
+				color: var(--fg);
 				word-break: break-word;
 				overflow-wrap: anywhere;
 				white-space: normal;
@@ -213,7 +364,7 @@
 			@media (max-width: 768px) {
 				.card {
 					width: 180px;
-					border-radius: 10px;
+					border-radius: 14px;
 				}
 
 				.card-body {
@@ -225,10 +376,64 @@
 					font-size: 12px;
 				}
 			}
+
+			/* 降低透明度：去模糊、改实底 */
+			@media (prefers-reduced-transparency: reduce) {
+				.card.frosted,
+				.card.maximized {
+					-webkit-backdrop-filter: none;
+					backdrop-filter: none;
+					background: var(--card-solid);
+				}
+			}
+
+			/* 不支持背景模糊时用实底，免得和下面的文字叠在一起 */
+			@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+				.card.frosted,
+				.card.maximized {
+					background: var(--card-solid);
+				}
+			}
+
+			/* 不支持 light-dark() 时变量失效、底色变透明：只给浅色一套 */
+			@supports not (color: light-dark(#000, #fff)) {
+				:root {
+					color-scheme: light;
+					--bg: #f4f4f4;
+					--fg: #161616;
+					--muted-fg: #5c5c5c;
+					--grid: rgba(0, 0, 0, 0.035);
+					--orb-1: rgba(255, 212, 245, 0.7);
+					--orb-2: rgba(199, 240, 255, 0.75);
+					--orb-3: rgba(255, 216, 168, 0.5);
+					--card-border: rgba(255, 255, 255, 0.75);
+					--card-hi: rgba(255, 255, 255, 0.85);
+					--card-shadow: 0 0 0 1px rgba(0, 0, 0, 0.05), 0 10px 24px rgba(0, 0, 0, 0.07);
+					--card-lift: 0 0 0 1px rgba(0, 0, 0, 0.05), 0 18px 36px rgba(0, 0, 0, 0.12);
+					--line: rgba(0, 0, 0, 0.06);
+					--header-bg: rgba(255, 255, 255, 0.3);
+					--sel: rgba(0, 0, 0, 0.14);
+				}
+
+				.card {
+					--card-solid: color-mix(in srgb, var(--tint) 92%, #fff);
+					--card-glass: color-mix(in srgb, var(--tint) 62%, transparent);
+					--card-max: color-mix(in srgb, var(--tint) 80%, rgba(255, 255, 255, 0.9));
+				}
+			}
+
+			/* 连 color-mix() 也不支持：直接用便签原色（写在上一块之后） */
+			@supports not (color: color-mix(in srgb, red, red)) {
+				.card {
+					--card-solid: var(--tint);
+					--card-glass: var(--tint);
+					--card-max: var(--tint);
+				}
+			}
 		</style>
 	</head>
 	<body>
-		<div id="board"></div>
+		<div id="board" role="region" aria-label="便签墙"></div>
 
 		<script>
 			const board = document.getElementById('board')
@@ -281,29 +486,92 @@
 
 			const clamp = (value, min, max) => Math.min(Math.max(value, min), max)
 
+			// 与 CSS 的 768px 断点一致（粗指针的宽屏设备仍是 220）
+			const narrowQuery = window.matchMedia('(max-width: 768px)')
+			const cardWidthFor = () => (narrowQuery.matches ? 180 : 220)
+			const cardHeightFor = () => (narrowQuery.matches ? 130 : 140) // 单行时的估计值
+			// 当前断点下的真实高度：本体尺寸还在过渡，用隐藏副本量
+			const naturalHeight = card => {
+				const probe = card.cloneNode(true)
+				probe.className = 'card'
+				probe.style.cssText = `position:absolute;visibility:hidden;transition:none;width:${cardWidthFor()}px`
+				board.append(probe)
+				const height = probe.offsetHeight
+				probe.remove()
+				return height
+			}
+
 			const applyTransform = (card, state) => {
 				card.style.transform = `scale(${state.scale}) rotate(${state.angle}deg)`
 			}
 
+			// 只给层级最高的几张做背景模糊，控制 backdrop-filter 层数
+			let frostFrame = null
+			let leavingToken = 0 // 区分 leaving-maximized 属于哪次退出全屏
+			const refreshFrost = () => {
+				frostFrame = null
+				// 实测 M 系 Mac：12 层 0 长帧，20 层起明显卡；全屏时只留全屏那张
+				const limit = activeMaximizedCard ? 1 : isMobile ? 8 : 12
+				// 带着 leaving-maximized 刷新，下一帧再摘；期间又退出一次就留给那次摘
+				if (document.body.classList.contains('leaving-maximized')) {
+					const token = leavingToken
+					requestAnimationFrame(() => {
+						if (token === leavingToken) document.body.classList.remove('leaving-maximized')
+					})
+				}
+				const cards = [...board.children].sort(
+					(a, b) => (Number(b.style.zIndex) || 0) - (Number(a.style.zIndex) || 0)
+				)
+				let count = 0
+				cards.forEach(card => {
+					// 关闭中的不占名额；入场中的占（要求新便签出现即模糊）
+					if (cardStates.get(card)?.closing) return
+					card.classList.toggle('frosted', count < limit)
+					count += 1
+				})
+			}
+			const scheduleFrost = () => {
+				if (frostFrame === null) {
+					frostFrame = requestAnimationFrame(refreshFrost)
+				}
+			}
+
+			// 下一个层级；快碰到全屏层时按现有顺序重新编号，压回低位
+			const nextZ = () => {
+				if (zIndexCursor >= MAXIMIZED_LAYER - 1) {
+					zIndexCursor = 200
+					;[...board.children]
+						.filter(item => item !== activeMaximizedCard)
+						.sort((a, b) => Number(a.style.zIndex) - Number(b.style.zIndex))
+						.forEach(item => (item.style.zIndex = ++zIndexCursor))
+				}
+				return ++zIndexCursor
+			}
+
 			const bringToFront = card => {
-				if (card === activeMaximizedCard) {
-					card.style.zIndex = MAXIMIZED_LAYER
-					return
-				}
-
-				zIndexCursor += 1
-				if (activeMaximizedCard && zIndexCursor >= MAXIMIZED_LAYER) {
-					zIndexCursor = MAXIMIZED_LAYER - 1
-				}
-
-				card.style.zIndex = zIndexCursor
+				scheduleFrost()
+				card.style.zIndex = card === activeMaximizedCard ? MAXIMIZED_LAYER : nextZ()
 			}
 
 			const updateBodyMaximizedState = () => {
+				const wasMaximized = document.body.classList.contains('has-maximized-card')
 				document.body.classList.toggle(
 					'has-maximized-card',
 					Boolean(activeMaximizedCard)
 				)
+				if (wasMaximized && !activeMaximizedCard) {
+					document.body.classList.add('leaving-maximized')
+					leavingToken += 1
+					scheduleFrost()
+				}
+				// 全屏时被挡住的便签 inert，Tab 不落到看不见的按钮上（不支持 inert 的旧浏览器退回原行为），
+				// 正在拖的也落定，不在全屏层下面继续跟着指针走
+				for (const item of board.children) {
+					const itemState = cardStates.get(item)
+					if (itemState?.closing) continue
+					item.inert = Boolean(activeMaximizedCard) && item !== activeMaximizedCard
+					if (item.inert) itemState?.endDrag?.()
+				}
 			}
 
 			const scheduleNextSpawn = () => {
@@ -328,6 +596,7 @@
 				spawnInterval = isMobile ? 700 : 400
 				document.body.classList.toggle('is-mobile', isMobile)
 				scheduleNextSpawn()
+				scheduleFrost() // 模糊名额随模式变（桌面 12 / 移动 8）
 			}
 
 			const handleBoardClick = event => {
@@ -349,6 +618,11 @@
 			}
 
 			const handleBoardPointerDown = event => {
+				// 改用鼠标时交还墙上的键盘焦点，去掉整屏描边
+				if (document.activeElement === board) {
+					board.removeAttribute('tabindex')
+					board.blur()
+				}
 				const card = event.target.closest('.card')
 				if (!card || !board.contains(card)) return
 
@@ -377,6 +651,70 @@
 			board.addEventListener('pointerdown', handleBoardPointerDown)
 			board.addEventListener('dblclick', handleBoardDoubleClick)
 
+			// 同一帧去掉模糊、换成 .closing 的过渡，不等 refreshFrost
+			const markClosing = (card, state) => {
+				state.endDrag?.() // 拖拽中被键盘关闭：先落定拖拽，动画才能播
+				state.closing = true
+				card.classList.add('closing')
+				card.classList.remove('frosted')
+				scheduleFrost()
+				handOffFocus(card)
+				card.inert = true // 淡出期间 Tab 不再落到它上面
+			}
+
+			// 便签消失前移走它上面的焦点，免得掉回页面开头：键盘焦点移到最上层便签的同一个按钮，没有就落到墙上；
+			// 鼠标焦点不移交，只在 removeNow（立即删除）时落到墙上。doomed 是同批要删的便签
+			const handOffFocus = (card, removeNow = false, doomed = null) => {
+				const focused = card.contains(document.activeElement) ? document.activeElement : null
+				if (!focused) return
+				// 不认识 :focus-visible 的旧浏览器按鼠标焦点处理
+				const isKeyboard =
+					CSS.supports('selector(:focus-visible)') &&
+					focused.classList.contains('control') &&
+					focused.matches(':focus-visible')
+				if (!isKeyboard) {
+					if (removeNow) focusBoard()
+					return
+				}
+				const kind = ['close', 'minimize', 'maximize'].find(k => focused.classList.contains(k))
+				// 跳过被全屏挡住（inert）和还没入场（可能仍透明）的
+				const next = [...board.children]
+					.filter(item =>
+						item !== card &&
+						!item.inert &&
+						!doomed?.has(item) &&
+						item.classList.contains('seen') &&
+						!cardStates.get(item)?.closing
+					)
+					.sort((a, b) => Number(b.style.zIndex) - Number(a.style.zIndex))[0]
+				const target = next?.querySelector(`.control.${kind}`)
+				if (target) target.focus({ preventScroll: true })
+				else focusBoard()
+			}
+
+			// 墙只在需要时加 tabindex：常驻会让鼠标点正文、空白处时焦点落到墙上
+			const focusBoard = () => {
+				board.tabIndex = -1
+				board.focus({ preventScroll: true })
+			}
+			// 切走窗口时保留，切回来焦点才能还给墙
+			board.addEventListener('blur', () => {
+				if (document.hasFocus()) board.removeAttribute('tabindex')
+			})
+
+			// 兜底移除：transitionend 可能不来（过渡被取消或被 transition: none 吃掉）；过渡还在跑就再等
+			const removeWhenSettled = card => {
+				const check = () => {
+					if (!card.isConnected) return
+					if (card.getAnimations?.().some(a => a.playState === 'running')) {
+						setTimeout(check, 100)
+					} else {
+						card.remove()
+					}
+				}
+				requestAnimationFrame(() => setTimeout(check, 400))
+			}
+
 			const closeCard = card => {
 				const state = cardStates.get(card)
 				if (!state || state.closing) return
@@ -384,19 +722,24 @@
 					activeMaximizedCard = null
 					updateBodyMaximizedState()
 				}
-				state.closing = true
+				markClosing(card, state)
+				// 取消退出全屏的收尾（会在淡出中途改尺寸），由这里摘 restoring，否则盖过 .closing 的过渡
+				clearTimeout(state.restoreTimer)
+				card.classList.remove('restoring')
 				state.scale = 0.1
 				card.style.opacity = '0'
 				applyTransform(card, state)
 
 				const handleTransitionEnd = event => {
-					if (event.propertyName === 'opacity') {
+					// 只认便签自身的过渡，按钮和 ::after 的也会冒泡上来
+					if (event.target === card && !event.pseudoElement && event.propertyName === 'opacity') {
 						card.removeEventListener('transitionend', handleTransitionEnd)
 						card.remove()
 					}
 				}
 
 				card.addEventListener('transitionend', handleTransitionEnd)
+				removeWhenSettled(card)
 			}
 
 			const minimizeCard = card => {
@@ -405,13 +748,30 @@
 
 				// 最小化动画：缩小并淡出到底部，结束时移除节点释放内存
 				const runMinimize = () => {
-					state.closing = true
+					if (!state.closing) markClosing(card, state) // 从全屏过来的已标记过
+					// 从全屏过来：取消退出全屏的收尾（会在动画中途改尺寸），直接给目标尺寸的像素值（auto 会跳变）；
+					// restoring 留着，底色和模糊的渐变才不在半途跳
+					clearTimeout(state.restoreTimer)
+					let width = card.offsetWidth
+					let height = card.offsetHeight
+					if (state.beforeMaximize) {
+						width = cardWidthFor()
+						card.style.width = `${width}px`
+						// 断点没变用记下的高度，变了重新量
+						const sameBreakpoint = state.beforeMaximize.narrow === narrowQuery.matches
+						height = sameBreakpoint ? state.beforeMaximize.height : naturalHeight(card)
+						card.style.height = `${height}px`
+					}
 					bringToFront(card)
-					const bottom = Math.max(window.innerHeight - 24, 0)
+					// 缩小后的中心落在可见区域底部往上 24px（含滚动距离，不超出 overflow: hidden 的墙）
+					const bottom = Math.max(
+						Math.min(window.scrollY + window.innerHeight, board.clientHeight) - 24 - height / 2,
+						0
+					)
 					const targetLeft = clamp(
 						state.left,
 						16,
-						Math.max(window.innerWidth - card.offsetWidth - 16, 16)
+						Math.max(window.innerWidth - width - 16, 16)
 					)
 
 					state.left = targetLeft
@@ -420,21 +780,26 @@
 					state.angle = 0
 					card.style.left = `${targetLeft}px`
 					card.style.top = `${bottom}px`
-					card.style.opacity = '0.35'
+					// 还没入场的保持透明，不闪现
+					card.style.opacity = card.classList.contains('seen') ? '0.35' : '0'
 					applyTransform(card, state)
 
 					const handleTransitionEnd = event => {
-						if (event.propertyName === 'transform') {
+						// 只认便签自身的过渡，按钮回弹的也会冒泡上来
+						if (event.target === card && !event.pseudoElement && event.propertyName === 'transform') {
 							card.removeEventListener('transitionend', handleTransitionEnd)
 							card.remove()
 						}
 					}
 
 					card.addEventListener('transitionend', handleTransitionEnd)
+					removeWhenSettled(card)
 				}
 
 				if (state.maximized) {
+					// 先退出全屏再同步标记关闭中（反过来模糊会一帧消失；不标记会在等待的两帧里被超量清理选中）
 					restoreFromMaximize(card, state)
+					markClosing(card, state)
 					requestAnimationFrame(() => {
 						requestAnimationFrame(runMinimize)
 					})
@@ -456,6 +821,7 @@
 			}
 
 			const maximizeCard = (card, state) => {
+				state.endDrag?.() // 拖拽中被键盘全屏：先落定拖拽
 				if (activeMaximizedCard && activeMaximizedCard !== card) {
 					const activeState = cardStates.get(activeMaximizedCard)
 					if (activeState) {
@@ -463,17 +829,25 @@
 					}
 				}
 
+				// 退出全屏途中再次全屏：尺寸还在过渡，沿用上次记下的，并取消上次的收尾
+				const stillRestoring = card.classList.contains('restoring') && state.beforeMaximize
+				clearTimeout(state.restoreTimer)
+				card.classList.remove('restoring')
+
 				state.beforeMaximize = {
 					left: state.left,
 					top: state.top,
-					scale: state.scale,
+					scale: card.classList.contains('seen') ? state.scale : 1, // 未入场时还是入场缩放
 					angle: state.angle,
-					width: card.offsetWidth,
-					height: card.offsetHeight,
-					inlinePosition: card.style.position
+					width: stillRestoring ? stillRestoring.width : card.offsetWidth,
+					height: stillRestoring ? stillRestoring.height : card.offsetHeight,
+					inlinePosition: stillRestoring ? stillRestoring.inlinePosition : card.style.position,
+					narrow: stillRestoring ? stillRestoring.narrow : narrowQuery.matches
 				}
 
-				card.classList.add('maximized')
+				// 入场前就全屏：直接露面，否则入场回调可能因随后的最小化而跳过，全屏一直透明
+				card.style.opacity = '1'
+				card.classList.add('seen', 'maximized')
 				card.style.position = 'fixed'
 				card.style.left = '0px'
 				card.style.top = '0px'
@@ -496,16 +870,24 @@
 				const previous = state.beforeMaximize
 				if (!previous) return
 
+				card.classList.add('restoring')
 				card.classList.remove('maximized')
 				card.style.position = previous.inlinePosition || 'absolute'
-				card.style.left = `${previous.left}px`
-				card.style.top = `${previous.top}px`
-				card.style.width = `${previous.width}px`
-				card.style.height = `${previous.height}px`
-				card.style.borderRadius = '12px'
+				// 全屏期间跨过断点就按当前断点的尺寸回去，收尾清内联尺寸时才不跳
+				const sameBreakpoint = previous.narrow === narrowQuery.matches
+				const width = sameBreakpoint ? previous.width : cardWidthFor()
+				const height = sameBreakpoint ? previous.height : naturalHeight(card)
+				// 窗口变小后别回到视口外（与拖拽的边界一致）
+				const left = clamp(previous.left, -width * 0.4, Math.max(window.innerWidth - width, 0))
+				const top = clamp(previous.top, -height * 0.4, Math.max(window.innerHeight - height, 0))
+				card.style.left = `${left}px`
+				card.style.top = `${top}px`
+				card.style.width = `${width}px`
+				card.style.height = `${height}px`
+				card.style.borderRadius = '' // 回到 CSS 圆角（桌面 16 / 移动 14）
 
-				state.left = previous.left
-				state.top = previous.top
+				state.left = left
+				state.top = top
 				state.scale = previous.scale
 				state.angle = previous.angle
 				applyTransform(card, state)
@@ -515,7 +897,9 @@
 					updateBodyMaximizedState()
 				}
 				bringToFront(card)
-				setTimeout(() => {
+				clearTimeout(state.restoreTimer)
+				state.restoreTimer = setTimeout(() => {
+					card.classList.remove('restoring')
 					if (!state.maximized) {
 						card.style.width = ''
 						card.style.height = ''
@@ -567,6 +951,7 @@
 
 				const handlePointerUp = () => {
 					state.dragging = false
+					state.endDrag = null
 					if (dragFrame !== null) {
 						cancelAnimationFrame(dragFrame)
 						commitDrag()
@@ -582,6 +967,7 @@
 					window.removeEventListener('blur', handlePointerUp)
 				}
 
+				state.endDrag = handlePointerUp
 				document.addEventListener('pointermove', handlePointerMove)
 				document.addEventListener('pointerup', handlePointerUp)
 				document.addEventListener('pointercancel', handlePointerUp)
@@ -609,8 +995,8 @@
 				const angleRange = isMobile ? 6 : 10
 				const angle = (Math.random() - 0.5) * angleRange
 				const entryScale = isMobile ? 0.8 : 0.65
-				const cardWidth = isMobile ? 180 : 220
-				const cardHeight = isMobile ? 130 : 140
+				const cardWidth = cardWidthFor()
+				const cardHeight = cardHeightFor()
 				const horizontalMargin = isMobile ? 12 : 16
 				const verticalMargin = isMobile ? 12 : 20
 				const left =
@@ -622,14 +1008,11 @@
 					Math.random() *
 						Math.max(window.innerHeight - cardHeight - verticalMargin * 2, 0)
 
-				card.style.background = color
+				card.style.setProperty('--tint', color)
 				card.style.left = `${left}px`
 				card.style.top = `${top}px`
 				card.style.opacity = '0'
-				if (activeMaximizedCard && zIndexCursor >= MAXIMIZED_LAYER - 2) {
-					zIndexCursor = MAXIMIZED_LAYER - 2
-				}
-				card.style.zIndex = ++zIndexCursor
+				card.style.zIndex = nextZ()
 
 				card.querySelector('.card-body').textContent = randomFrom(messages)
 
@@ -645,20 +1028,49 @@
 				cardStates.set(card, state)
 				applyTransform(card, state)
 				board.appendChild(card)
+				card.inert = Boolean(activeMaximizedCard) // 出生在全屏层下面
+				// 位置按单行高度估的，换行变高时往上挪，别被墙底裁掉
+				const overflow = top + card.offsetHeight + verticalMargin - window.innerHeight
+				if (overflow > 0) {
+					state.top = Math.max(top - overflow, verticalMargin)
+					card.style.top = `${state.top}px`
+				}
+				scheduleFrost()
 
 				requestAnimationFrame(() => {
 					requestAnimationFrame(() => {
+						// 入场前就关掉的还透明，直接删；先全屏再最小化的留给 runMinimize 播动画
+						if (state.closing) {
+							if (card.style.opacity === '0' && !state.beforeMaximize) card.remove()
+							return
+						}
 						state.scale = 1
 						applyTransform(card, state)
 						card.style.opacity = '1'
+						card.classList.add('seen')
 					})
 				})
 
-				if (board.children.length > maxCards) {
-					const oldest = board.firstElementChild
-					if (oldest && oldest !== card) {
-						oldest.remove()
-					}
+				// 关闭中的很快自己移除，不计入上限
+				const liveCount = [...board.children].filter(item => !cardStates.get(item)?.closing).length
+				if (liveCount > maxCards) {
+					// 从层级最低的删起，一次删到上限以内（切到移动端上限会降）；跳过全屏、拖拽中和关闭中的
+					const removable = [...board.children]
+						.filter(item => {
+							const itemState = cardStates.get(item)
+							return !(
+								item === card ||
+								item === activeMaximizedCard ||
+								itemState?.dragging ||
+								itemState?.closing
+							)
+						})
+						.sort((a, b) => Number(a.style.zIndex) - Number(b.style.zIndex))
+					const doomed = new Set(removable.slice(0, liveCount - maxCards))
+					doomed.forEach(item => {
+						handOffFocus(item, true, doomed)
+						item.remove()
+					})
 				}
 			}
 
