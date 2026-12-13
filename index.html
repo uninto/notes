@@ -80,7 +80,7 @@
 				background: rgba(255, 255, 255, 0.7);
 				cursor: grab;
 				user-select: none;
-				touch-action: pan-y;
+				touch-action: none;
 			}
 
 			.card.dragging .card-header {
@@ -354,15 +354,8 @@
 
 				const control = event.target.closest('.control')
 				const header = event.target.closest('.card-header')
-				const pointerType = event.pointerType || 'mouse'
-				const isPrimaryPointer = event.isPrimary !== false
-
-				if (
-					header &&
-					!control &&
-					pointerType !== 'touch' &&
-					isPrimaryPointer
-				) {
+				// Pointer Events 已涵盖鼠标、触摸和触控笔，无需另监听 touch 事件
+				if (header && !control && event.isPrimary !== false) {
 					startDrag(event, card)
 					return
 				}
